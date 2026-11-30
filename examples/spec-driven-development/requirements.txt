@@ -1,7 +1,7 @@
 # Runtime dependencies for the executable quality gates.
 # Python 3.10 or newer is required.
 
-PyYAML==6.0.3
+PyYAML==6.0.4
 pre-commit==4.7.0
 pytest==9.2.0
 pytest-cov==7.1.0
