@@ -2,7 +2,7 @@
 beautifulsoup4==4.15.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
-idna==3.20
+idna==3.21
 PyYAML==6.0.4
 requests==2.34.2
 soupsieve==4.1.3
