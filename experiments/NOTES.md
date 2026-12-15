@@ -155,6 +155,83 @@ mention_delegation:
 - Hiding agent status in side threads without clear ownership
 - Executing incident-response mutations from a mention without explicit approval
 
+---
+
+### Dependency Slicing
+
+**Status**: Early exploration
+**Date Added**: 2026-12-15
+
+**Description**: Have an agent find which parts of each dependency the code calls, remove the
+dependencies nothing calls, and reimplement only the called parts, each verified against a
+reference spec.
+
+This exploration removes a dependency. [Dependency Migration](README.md#dependency-migration) moves
+a dependency to a new version and keeps it.
+
+**Potential Use Cases**:
+
+- Auditing which parts of each dependency a codebase calls before changing anything
+- Removing dependencies that nothing calls but that still load on every boot
+- Reducing build time and memory for a small application that uses a narrow slice of its framework
+- Shrinking the package supply-chain surface where a slice is small and has a public reference spec
+
+**Research Lead**:
+
+- Erik Meijer, "[The AI Chop Shop: Everything You Ship Will Be Stolen](https://tessl.io/speaker/erik-meijer)",
+  keynote, AI DevCon NYC, 4 Nov 2026 — attended in person by the maintainer. Reimplementation is
+  one point in a broader talk on IP and provenance. A source to evaluate, not verified adoption
+  evidence.
+- Ian Johnson, "[I deleted every dependency in my side project](https://blog.tacoda.dev/i-deleted-every-dependency-in-my-side-project-f123fa9530e9)",
+  15 Nov 2026 — one practitioner's run on one app. A source to evaluate, not verified adoption
+  evidence.
+
+**Reported Results** (Johnson; one app, one machine, one run each way; not reproduced here):
+
+| Measure | Before | After |
+|---------|--------|-------|
+| Gems | 112 | 0 |
+| npm packages | 134 | 0 |
+| App's own code (lines) | 1,615 | 2,411 (+796) |
+| Image build, no cache | 68.1 s | 1.3 s |
+| Memory | 237.8 MiB | 28.2 MiB |
+
+- 4 gems had zero callers but loaded on every boot (same single run).
+- The agent hand-wrote a Postgres wire client, including SCRAM-SHA-256 auth, and checked its proof
+  math against the RFC 7677 example values.
+- A missing `TCP_NODELAY` setting caused a stall of about 45 ms per query (same single run). A
+  standard driver prevents that bug.
+- The author did not read the generated code and does not recommend the practice.
+
+**Research Questions**:
+
+1. Which slices are safe to reimplement, and which stay as libraries (auth, crypto, wire
+   protocols)?
+2. What conformance evidence, such as reference test vectors or contract tests, must a slice pass
+   before it replaces a library?
+3. Does a zero-caller audit alone deliver most of the benefit at a fraction of the risk?
+4. Who owns security fixes for reimplemented code that has no upstream and no CVE feed?
+5. Do license and provenance obligations follow a reimplemented slice? Meijer's talk argues that
+   reimplementation strips provenance.
+
+**Related Patterns**:
+
+- [Dependency Migration](README.md#dependency-migration) — moves a dependency to a new version and
+  keeps it; this exploration removes the dependency.
+- [Code Research](../README.md#code-research) — runs the caller audit and before/after measurement
+  as an isolated experiment with reviewable evidence.
+- [Guided Refactoring](../README.md#guided-refactoring) — keeps call-site changes test-covered and
+  measured while they move from library APIs to owned code.
+- [Spec-Driven Development](../README.md#spec-driven-development) — supplies the executable
+  specification each reimplemented slice must pass before it replaces the library.
+
+**Anti-patterns to Avoid**:
+
+- Reimplementing auth, crypto, or protocol code without reference-vector tests and human review
+- Removing dependencies without a before/after measurement
+- Claiming the supply-chain risk is gone while the runtimes and base images are still third-party
+  code
+
 ## Consolidated Concepts
 
 Iteration and retry-loop mechanics belong to
