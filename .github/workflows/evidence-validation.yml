@@ -92,14 +92,6 @@ jobs:
           --registry patterns.yaml
           --allowlist verification/pending-evidence.yaml
 
-      - name: Enforce 90-day freshness on the weekly run
-        if: github.event_name == 'schedule'
-        run: >-
-          python3 scripts/validate-evidence.py
-          --registry patterns.yaml
-          --allowlist verification/pending-evidence.yaml
-          --max-age-days 90
-
       - name: Check generated status
         run: python3 scripts/generate-verification-status.py --check
 
@@ -118,6 +110,38 @@ jobs:
           tests/test_repository_rules.py
           tests/test_verification_workflows.py
           -m "not slow" --tb=short
+
+  # Freshness runs in its own job, and no job needs it. When it lived inside
+  # deterministic-evidence, a stale file failed that job and GitHub skipped
+  # evidence-links, which turned off the weekly drift check
+  # (scheduled runs 38261845830, 39248475940 and 40320602468).
+  evidence-freshness:
+    name: Evidence freshness
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+
+      - name: Install validation dependencies
+        run: python3 -m pip install --requirement tests/requirements.txt
+
+      - name: Enforce 90-day freshness on the weekly run
+        run: >-
+          python3 scripts/validate-evidence.py
+          --registry patterns.yaml
+          --allowlist verification/pending-evidence.yaml
+          --max-age-days 90
 
   evidence-links:
     name: Evidence URL recheck
@@ -216,7 +240,7 @@ jobs:
 
   notify-failure:
     name: Notify on scheduled evidence failure
-    needs: [deterministic-evidence, evidence-links]
+    needs: [deterministic-evidence, evidence-freshness, evidence-links]
     if: >-
       always() && github.event_name == 'schedule' &&
       contains(needs.*.result, 'failure')
@@ -263,7 +287,7 @@ jobs:
 
   close-resolved-failures:
     name: Close resolved evidence failures
-    needs: [deterministic-evidence, evidence-links]
+    needs: [deterministic-evidence, evidence-freshness, evidence-links]
     if: >-
       always() && github.event_name == 'schedule' &&
       !contains(needs.*.result, 'failure') &&

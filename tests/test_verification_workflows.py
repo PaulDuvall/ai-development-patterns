@@ -202,6 +202,7 @@ def test_weekly_actions_only_recompute_and_recheck_committed_evidence():
     assert workflow["permissions"] == {"contents": "read"}
     assert set(workflow["jobs"]) == {
         "deterministic-evidence",
+        "evidence-freshness",
         "evidence-links",
         "reconcile-evidence-gaps",
         "notify-failure",
@@ -210,14 +211,19 @@ def test_weekly_actions_only_recompute_and_recheck_committed_evidence():
 
     deterministic = workflow["jobs"]["deterministic-evidence"]
     recompute = named_step(deterministic, "Recompute adoption verdicts")["run"]
-    freshness = named_step(
-        deterministic, "Enforce 90-day freshness on the weekly run")
     status = named_step(deterministic, "Check generated status")["run"]
     assert "scripts/validate-evidence.py" in recompute
-    assert freshness["if"] == "github.event_name == 'schedule'"
-    assert "scripts/validate-evidence.py" in freshness["run"]
-    assert "--max-age-days 90" in freshness["run"]
     assert status == "python3 scripts/generate-verification-status.py --check"
+    assert not any(
+        "--max-age-days" in step.get("run", "")
+        for step in deterministic["steps"])
+
+    freshness_job = workflow["jobs"]["evidence-freshness"]
+    assert freshness_job["if"] == "github.event_name == 'schedule'"
+    freshness = named_step(
+        freshness_job, "Enforce 90-day freshness on the weekly run")["run"]
+    assert "scripts/validate-evidence.py" in freshness
+    assert "--max-age-days 90" in freshness
 
     links = workflow["jobs"]["evidence-links"]
     assert "github.event_name == 'schedule'" in links["if"]
@@ -226,6 +232,30 @@ def test_weekly_actions_only_recompute_and_recheck_committed_evidence():
     assert "tests/test_evidence_files.py" in recheck
     assert "tests/test_evidence_content.py" in recheck
     assert "-m slow" in recheck
+
+
+def test_stale_evidence_cannot_skip_the_weekly_url_recheck():
+    """A freshness failure leaves the drift check running and still notifies.
+
+    The freshness gate once sat inside deterministic-evidence, so a stale file
+    failed that job and GitHub skipped evidence-links, which needs it. Only
+    the two notifier jobs may depend on the freshness job, and both must
+    still run after it fails.
+    """
+    jobs = load_workflow(EVIDENCE)["jobs"]
+
+    def needs(name):
+        value = jobs[name].get("needs", [])
+        return [value] if isinstance(value, str) else list(value)
+
+    notifiers = {"notify-failure", "close-resolved-failures"}
+    assert "needs" not in jobs["evidence-freshness"]
+    assert {
+        name for name in jobs if "evidence-freshness" in needs(name)
+    } == notifiers
+    assert needs("evidence-links") == ["deterministic-evidence"]
+    for name in notifiers:
+        assert jobs[name]["if"].startswith("always() &&")
 
 
 def test_local_evaluator_inputs_are_watched_but_never_executed_by_actions():
