@@ -599,6 +599,7 @@ Modern AI development platforms provide enterprise-grade implementations of thes
 - **[Google Vertex AI Agent Engine Code Execution](https://cloud.google.com/vertex-ai/generative-ai/docs/agent-engine/code-execution)**: Managed secure runtimes for AI agent code execution
 - **[GitHub Codespaces](https://docs.github.com/en/codespaces/overview)**: Isolated cloud development VMs with configurable security policies
 - **[E2B](https://e2b.dev)**: Specialized AI agent sandboxes with microVM isolation
+- **[Depot Sandboxes](https://depot.dev/docs/sandboxes/overview)**: Managed Linux microVMs for running code, tests, and agents on x86-64 or ARM64, with Docker support
 
 **Cloud & Self-Hosted Options**:
 - **[Daytona](https://www.daytona.io)**: microVM-based isolation for development environments (available as cloud service or self-hosted)
